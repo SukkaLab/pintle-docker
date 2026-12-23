@@ -1,5 +1,3 @@
-ARG SING_BOX_VERSION=v1.14.10
-
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS yunshu-builder
 
 ARG YUNSHU_REPO=https://github.com/PeronGH/yunshu.git
@@ -14,7 +12,21 @@ RUN apk add --no-cache git \
   && CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
      go build -trimpath -ldflags="-s -w -buildid=" -o /yunshu .
 
-FROM ghcr.io/sagernet/sing-box:${SING_BOX_VERSION} AS sing-box
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS sing-box-builder
+
+ARG SING_BOX_VERSION=v1.14.10
+ARG SING_BOX_TAGS=with_gvisor,with_tailscale,with_cloudflared,http2legacy,badlinkname,tfogo_checklinkname0
+ARG TARGETOS
+ARG TARGETARCH
+
+RUN apk add --no-cache git \
+  && git clone --depth 1 --branch "${SING_BOX_VERSION}" https://github.com/SagerNet/sing-box.git /src \
+  && cd /src \
+  && LDFLAGS_SHARED="$(cat release/LDFLAGS)" \
+  && CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
+     go build -trimpath -tags "${SING_BOX_TAGS}" \
+       -ldflags="-X github.com/sagernet/sing-box/constant.Version=${SING_BOX_VERSION#v} ${LDFLAGS_SHARED} -s -w -buildid=" \
+       -o /sing-box ./cmd/sing-box
 
 FROM alpine:3.21
 
@@ -81,7 +93,7 @@ VOLUME /var/lib/tailscale
 RUN apk add --update --no-cache ca-certificates tzdata jq multirun
 
 COPY --from=yunshu-builder /yunshu /usr/local/bin/yunshu
-COPY --from=sing-box /usr/local/bin/sing-box /usr/local/bin/sing-box
+COPY --from=sing-box-builder /sing-box /usr/local/bin/sing-box
 COPY entrypoint.sh /entrypoint.sh
 COPY start-yunshu.sh /start-yunshu.sh
 COPY start-sing-box.sh /start-sing-box.sh
