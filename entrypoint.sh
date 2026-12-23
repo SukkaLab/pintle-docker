@@ -129,6 +129,14 @@ launch() {
   SS_CIPHER="${SS_CIPHER:-2022-blake3-aes-128-gcm}"
   TROJAN_LISTEN_ADDR="${TROJAN_LISTEN_ADDR:-127.0.0.1}"
   SING_BOX_LOG_LEVEL="${SING_BOX_LOG_LEVEL:-info}"
+  SING_BOX_NTP_ENABLED="${SING_BOX_NTP_ENABLED:-true}"
+  SING_BOX_NTP_SERVER="${SING_BOX_NTP_SERVER:-time.xtracloud.net}"
+  SING_BOX_NTP_INTERVAL="${SING_BOX_NTP_INTERVAL:-20m}"
+
+  CF_DETOUR_GA_ACTIVE=0
+  if [ -n "${CF_TUNNEL_TOKEN:-}" ] && is_true "${CF_DETOUR_GA:-false}"; then
+    CF_DETOUR_GA_ACTIVE=1
+  fi
 
   # First pass: validate and claim all user-configured ports so internal yunshu ports never collide.
   CONFIGURED_LISTENERS=0
@@ -193,7 +201,14 @@ launch() {
     eval "trojan_port=\${${LINE}_TROJAN_PORT:-}"
     eval "pop_server=\${${LINE}_SERVER:-}"
 
-    if [ -z "${ss_port}" ] && [ -z "${trojan_path}" ]; then
+    need_line=0
+    if [ -n "${ss_port}" ] || [ -n "${trojan_path}" ]; then
+      need_line=1
+    elif [ "${LINE}" = "GA" ] && [ "${CF_DETOUR_GA_ACTIVE}" -eq 1 ]; then
+      need_line=1
+    fi
+
+    if [ "${need_line}" -eq 0 ]; then
       continue
     fi
 
@@ -307,13 +322,15 @@ launch() {
     fi
 
     # yunshu's local SOCKS5 server is TCP-only; reject UDP explicitly so clients fail fast.
-    RULES="$(printf '%s' "${RULES}" | jq \
-      --argjson inbounds "${LINE_INBOUND_TAGS}" \
-      --arg outbound "yunshu-${line}" \
-      '. + [
-        {inbound: $inbounds, network: "udp", action: "reject"},
-        {inbound: $inbounds, action: "route", outbound: $outbound}
-      ]')"
+    if [ "$(printf '%s' "${LINE_INBOUND_TAGS}" | jq 'length')" -gt 0 ]; then
+      RULES="$(printf '%s' "${RULES}" | jq \
+        --argjson inbounds "${LINE_INBOUND_TAGS}" \
+        --arg outbound "yunshu-${line}" \
+        '. + [
+          {inbound: $inbounds, network: "udp", action: "reject"},
+          {inbound: $inbounds, action: "route", outbound: $outbound, udp_disable_domain_unmapping: true}
+        ]')"
+    fi
   done
 
   SS_LOOPBACK_TARGET="$(loopback_target_for_listen_addr "${SS_LISTEN_ADDR}")"
@@ -397,8 +414,22 @@ launch() {
       token: $token
     }')"
 
-    if [ -n "${CF_PROTOCOL:-}" ]; then
-      CF_IN="$(printf '%s' "${CF_IN}" | jq --arg v "${CF_PROTOCOL}" '. + {protocol: $v}')"
+    effective_cf_protocol="${CF_PROTOCOL:-}"
+    if [ "${CF_DETOUR_GA_ACTIVE}" -eq 1 ]; then
+      CF_IN="$(printf '%s' "${CF_IN}" | jq '. + {
+        control_dialer: {detour: "yunshu-ga"},
+        tunnel_dialer: {detour: "yunshu-ga"}
+      }')"
+      if [ -z "${effective_cf_protocol}" ]; then
+        # Yunshu tunnels run over TCP; default detoured cloudflared to http2 to avoid QUIC-over-TCP.
+        effective_cf_protocol="http2"
+      elif [ "${effective_cf_protocol}" = "quic" ]; then
+        echo "  [cloudflared] WARNING: CF_DETOUR_GA=true with CF_PROTOCOL=quic is not recommended (yunshu tunnels are TCP-based and its local SOCKS5 proxy is currently TCP-only; use CF_PROTOCOL=http2)" >&2
+      fi
+    fi
+
+    if [ -n "${effective_cf_protocol}" ]; then
+      CF_IN="$(printf '%s' "${CF_IN}" | jq --arg v "${effective_cf_protocol}" '. + {protocol: $v}')"
     fi
     if [ -n "${CF_EDGE_IP_VERSION:-}" ]; then
       case "${CF_EDGE_IP_VERSION}" in
@@ -428,17 +459,39 @@ launch() {
 
     # Allow Cloudflare Tunnel traffic only to configured Trojan WS ports.
     if [ "$(printf '%s' "${TROJAN_PORTS_JSON}" | jq 'length')" -gt 0 ]; then
+      CF_ALLOW_CIDRS='["127.0.0.1/32","::1/128"]'
+      case "${TROJAN_LOOPBACK_TARGET}" in
+        127.0.0.1|::1) ;;
+        *:*) CF_ALLOW_CIDRS="$(printf '%s' "${CF_ALLOW_CIDRS}" | jq --arg c "${TROJAN_LOOPBACK_TARGET}/128" '. + [$c]')" ;;
+        *) CF_ALLOW_CIDRS="$(printf '%s' "${CF_ALLOW_CIDRS}" | jq --arg c "${TROJAN_LOOPBACK_TARGET}/32" '. + [$c]')" ;;
+      esac
       RULES="$(printf '%s' "${RULES}" | jq \
+        --argjson cidrs "${CF_ALLOW_CIDRS}" \
         --argjson ports "${TROJAN_PORTS_JSON}" \
         --arg target "${TROJAN_LOOPBACK_TARGET}" \
-        '. + [{
-          inbound: ["cf-in"],
-          port: $ports,
-          action: "route",
-          outbound: "direct",
-          override_address: $target
-        }]')"
-      echo "  [cloudflared] enabled" >> /tmp/startup-summary.txt
+        '. + [
+          {
+            inbound: ["cf-in"],
+            ip_cidr: $cidrs,
+            port: $ports,
+            action: "route",
+            outbound: "direct",
+            override_address: $target
+          },
+          {
+            inbound: ["cf-in"],
+            domain: ["localhost"],
+            port: $ports,
+            action: "route",
+            outbound: "direct",
+            override_address: $target
+          }
+        ]')"
+      if [ "${CF_DETOUR_GA_ACTIVE}" -eq 1 ]; then
+        echo "  [cloudflared] enabled (detour: yunshu-ga, protocol: ${effective_cf_protocol})" >> /tmp/startup-summary.txt
+      else
+        echo "  [cloudflared] enabled${effective_cf_protocol:+ (protocol: ${effective_cf_protocol})}" >> /tmp/startup-summary.txt
+      fi
     else
       echo "  [cloudflared] WARNING: CF_TUNNEL_TOKEN is set, but no Trojan WebSocket listener is enabled; all tunnel traffic will be rejected" >&2
     fi
@@ -449,24 +502,36 @@ launch() {
 
   RULES="$(printf '%s' "${RULES}" | jq '. + [{action: "reject"}]')"
 
+  NTP_JSON='null'
+  if is_true "${SING_BOX_NTP_ENABLED}" && [ -n "${SING_BOX_NTP_SERVER}" ]; then
+    NTP_JSON="$(jq -n \
+      --arg server "${SING_BOX_NTP_SERVER}" \
+      --arg interval "${SING_BOX_NTP_INTERVAL}" \
+      '{enabled: true, server: $server, interval: $interval}')"
+  fi
+
   jq -n \
     --arg log_level "${SING_BOX_LOG_LEVEL}" \
+    --argjson ntp "${NTP_JSON}" \
     --argjson inbounds "${INBOUNDS}" \
     --argjson endpoints "${ENDPOINTS}" \
     --argjson outbounds "${OUTBOUNDS}" \
     --argjson rules "${RULES}" \
     '{
+      "$schema": "https://sing-box.sagernet.org/schema.json",
       log: {
         level: $log_level,
         timestamp: true
       },
+      ntp: $ntp,
       dns: {
         servers: [
           {
             type: "local",
             tag: "local-dns"
           }
-        ]
+        ],
+        final: "local-dns"
       },
       inbounds: $inbounds,
       endpoints: $endpoints,
@@ -475,7 +540,7 @@ launch() {
         default_domain_resolver: "local-dns",
         rules: $rules
       }
-    }' > /tmp/sing-box.json
+    } | if .ntp == null then del(.ntp) else . end' > /tmp/sing-box.json
 
   sing-box check -c /tmp/sing-box.json
 

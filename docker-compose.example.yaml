@@ -73,9 +73,19 @@ services:
       # --- Cloudflare Tunnel (optional, sing-box built-in cloudflared inbound) ---
       # Remote-managed tunnel token from Cloudflare Zero Trust (Networks -> Tunnels -> Install connector)
       CF_TUNNEL_TOKEN: "eyJ..."
-      # CF_PROTOCOL: "quic"
+      # CF_PROTOCOL: "http2"
+      # CF_HA_CONNECTIONS: "4"
       # CF_EDGE_IP_VERSION: "0"
       # CF_POST_QUANTUM: "false"
+      # Detour cloudflared control & tunnel connections through yunshu's GA line
+      # (defaults CF_PROTOCOL to http2 to avoid QUIC-over-TCP through yunshu)
+      # CF_DETOUR_GA: "false"
+
+      # --- sing-box options ---
+      # SING_BOX_LOG_LEVEL: "info"
+      # SING_BOX_NTP_ENABLED: "true"
+      # SING_BOX_NTP_SERVER: "time.xtracloud.net"
+      # SING_BOX_NTP_INTERVAL: "20m"
 
     # Optional: publish Shadowsocks ports directly to the host (omit if connecting only via Tailscale / Cloudflare)
     # ports:

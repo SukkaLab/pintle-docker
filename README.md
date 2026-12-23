@@ -117,17 +117,21 @@ At least one listener (`{IA,GA,PA}_SS_PORT` or `{IA,GA,PA}_TROJAN_WS_PATH`) must
 | `TS_LISTEN_PORT` | _(auto)_ | UDP port for WireGuard peer traffic |
 | `TS_ACCEPT_ROUTES` | `false` | Accept subnet routes advertised by other tailnet nodes |
 
-### Cloudflare Tunnel & logging
+### Cloudflare Tunnel & `sing-box`
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `CF_TUNNEL_TOKEN` | _(empty)_ | Cloudflare Zero Trust remote-managed tunnel token (enables `cloudflared` inbound) |
-| `CF_PROTOCOL` | _(auto)_ | Edge transport protocol (`quic` or `http2`) |
+| `CF_PROTOCOL` | _(auto)_ | Edge transport protocol (`quic` or `http2`; defaults to `http2` when `CF_DETOUR_GA=true` to avoid QUIC-over-TCP through Yunshu) |
 | `CF_EDGE_IP_VERSION` | _(auto)_ | Edge IP version (`0`, `4`, or `6`) |
 | `CF_HA_CONNECTIONS` | _(default)_ | Number of HA edge connections |
 | `CF_POST_QUANTUM` | `false` | Enable post-quantum key exchange |
 | `CF_REGION` | _(empty)_ | Cloudflare edge region selector |
+| `CF_DETOUR_GA` | `false` | Detour `cloudflared` control & edge connections through Yunshu's `ga` line (starts an internal `ga` tunnel automatically even if no GA proxy listener is configured, and defaults `CF_PROTOCOL` to `http2` since Yunshu tunnels are TCP-based) |
 | `SING_BOX_LOG_LEVEL` | `info` | `sing-box` log level (`trace`, `debug`, `info`, `warn`, `error`) |
+| `SING_BOX_NTP_ENABLED` | `true` | Enable `sing-box` built-in NTP client (keeps clock accurate for AEAD-2022 Shadowsocks) |
+| `SING_BOX_NTP_SERVER` | `time.xtracloud.net` | NTP server hostname |
+| `SING_BOX_NTP_INTERVAL` | `20m` | NTP sync interval |
 
 ## Build image from source
 
