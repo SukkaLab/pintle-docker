@@ -1,7 +1,8 @@
 #!/bin/sh
 set -eu
 
-YUNSHU_AUTH_FILE="${YUNSHU_AUTH_FILE:-/etc/yunshu/yunshu-auth.json}"
+YUNSHU_STATE_DIR="${YUNSHU_STATE_DIR:-/var/lib/yunshu}"
+YUNSHU_AUTH_FILE="${YUNSHU_AUTH_FILE:-${YUNSHU_STATE_DIR}/yunshu-auth.json}"
 
 set -- --auth "${YUNSHU_AUTH_FILE}" listen
 

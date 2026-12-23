@@ -3,7 +3,7 @@ ARG SING_BOX_VERSION=v1.14.10
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS yunshu-builder
 
 ARG YUNSHU_REPO=https://github.com/PeronGH/yunshu.git
-ARG YUNSHU_REF=091beb9
+ARG YUNSHU_REF=aad7202
 ARG TARGETOS
 ARG TARGETARCH
 
@@ -20,7 +20,14 @@ FROM alpine:3.21
 
 LABEL maintainer="SukkaW <https://skk.moe>"
 
-ENV YUNSHU_AUTH_FILE=/etc/yunshu/yunshu-auth.json
+ENV YUNSHU_STATE_DIR=/var/lib/yunshu
+ENV YUNSHU_AUTH_FILE=
+ENV YUNSHU_SERVER=
+ENV YUNSHU_CORP=
+ENV YUNSHU_DEVICE_ID=
+ENV YUNSHU_SOURCE_ID=
+ENV YUNSHU_LOGIN_TIMEOUT=
+ENV YUNSHU_FORCE_LOGIN=
 ENV YUNSHU_PROXY=
 ENV YUNSHU_VERBOSE=
 
@@ -64,6 +71,7 @@ ENV CF_REGION=
 
 ENV SING_BOX_LOG_LEVEL=info
 
+VOLUME /var/lib/yunshu
 VOLUME /var/lib/tailscale
 
 RUN apk add --update --no-cache ca-certificates tzdata jq multirun

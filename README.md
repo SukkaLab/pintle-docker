@@ -6,34 +6,22 @@ Run [yunshu](https://github.com/PeronGH/yunshu) in Docker as a jump server, expo
 
 `yunshu-docker` runs two processes inside a single Alpine container (`yunshu` + `sing-box`):
 
+- On startup, `entrypoint.sh` validates the `sing-box` config and runs `yunshu login --no-browser`, which reuses a valid saved session automatically or prints a browser SSO login URL in container logs when no valid session exists (or on `401`).
 - `yunshu` maintains POP tunnels for the configured lines (`ia`, `ga`, `pa`) and listens only on internal container loopback ports.
 - `sing-box` provides per-line authenticated Shadowsocks and Trojan WebSocket inbounds, and optionally exposes them through its built-in userspace **Tailscale** endpoint (no `NET_ADMIN` or `/dev/net/tun` required) and built-in **Cloudflared** inbound (Cloudflare Zero Trust remote-managed tunnel).
 - Routing rules isolate internal loopback ports so Tailscale peers can reach only enabled Shadowsocks and Trojan WebSocket ports, and Cloudflare Tunnel traffic can reach only enabled Trojan WebSocket ports.
 
 > Note: `yunshu`'s local proxy is TCP-only; UDP traffic from proxy clients is rejected immediately.
 
-## Prerequisites
-
-Generate `yunshu-auth.json` via browser SSO login. You can either run `yunshu` locally or use the container image directly:
-
-```shell
-touch ./yunshu-auth.json
-docker run --rm -it \
-  -v ./yunshu-auth.json:/etc/yunshu/yunshu-auth.json \
-  ghcr.io/sukkalab/yunshu-docker:latest \
-  yunshu --auth /etc/yunshu/yunshu-auth.json login --no-browser \
-  --server https://ztna.example.com:8443 --corp acme
-```
-
-Once created, `yunshu listen` only reads `yunshu-auth.json`, so you can mount it read-only (`:ro`).
-
 ## Quick start
 
 ```shell
 docker run -d \
   --name yunshu-docker \
-  -v ./yunshu-auth.json:/etc/yunshu/yunshu-auth.json:ro \
+  -v yunshu-state:/var/lib/yunshu \
   -v tailscale-state:/var/lib/tailscale \
+  -e YUNSHU_SERVER=https://ztna.example.com:8443 \
+  -e YUNSHU_CORP=acme \
   -e PA_SS_PORT=11083 \
   -e PA_SS_PASSWORD=replace-with-16-byte-base64-key== \
   -e GA_SS_PORT=11082 \
@@ -48,6 +36,10 @@ docker run -d \
   ghcr.io/sukkalab/yunshu-docker:latest
 ```
 
+On first start (or after a token expires), check `docker logs -f yunshu-docker` and open the printed SSO URL in your browser to complete authentication. Once logged in, `yunshu-auth.json` is saved into `/var/lib/yunshu` and the proxies start automatically.
+
+> Mount a directory or named volume at `/var/lib/yunshu` (rather than a single-file bind mount) so `yunshu` can atomically write and refresh `yunshu-auth.json`. If you already have a valid `yunshu-auth.json`, you can still mount it directly (even read-only) via `YUNSHU_AUTH_FILE` and omit `YUNSHU_SERVER` / `YUNSHU_CORP`.
+>
 > You can also use `docker compose` with [`docker-compose.example.yaml`](./docker-compose.example.yaml).
 
 ## Cloudflare Tunnel setup (one tunnel, one domain, multiple paths)
@@ -76,7 +68,14 @@ At least one listener (`{IA,GA,PA}_SS_PORT` or `{IA,GA,PA}_TROJAN_WS_PATH`) must
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `YUNSHU_AUTH_FILE` | `/etc/yunshu/yunshu-auth.json` | Path to mounted `yunshu-auth.json` |
+| `YUNSHU_STATE_DIR` | `/var/lib/yunshu` | Directory for persisted `yunshu-auth.json` |
+| `YUNSHU_AUTH_FILE` | `$YUNSHU_STATE_DIR/yunshu-auth.json` | Custom path to `yunshu-auth.json` |
+| `YUNSHU_SERVER` | _(empty)_ | Control-plane URL for `yunshu login` (e.g. `https://ztna.example.com:8443`) |
+| `YUNSHU_CORP` | _(empty)_ | Enterprise corp code for `yunshu login` |
+| `YUNSHU_DEVICE_ID` | _(auto / reused)_ | Optional device ID UUID for `yunshu login` |
+| `YUNSHU_SOURCE_ID` | _(auto / reused)_ | Optional identity source ID for `yunshu login` |
+| `YUNSHU_LOGIN_TIMEOUT` | `5m` | Maximum wait time for browser SSO completion |
+| `YUNSHU_FORCE_LOGIN` | `false` | Set `true` to pass `--force` to `yunshu login` |
 | `IA_SERVER`, `GA_SERVER`, `PA_SERVER` | _(empty)_ | Optional POP server override per line |
 | `YUNSHU_PROXY` | _(empty)_ | Optional HTTP/SOCKS5 proxy URL to reach POPs |
 | `YUNSHU_VERBOSE` | _(empty)_ | Set `true` to enable verbose `yunshu` logs |

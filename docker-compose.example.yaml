@@ -2,8 +2,19 @@ services:
   yunshu:
     image: ghcr.io/sukkalab/yunshu-docker:latest
     environment:
-      # Path to the mounted yunshu-auth.json inside the container (defaults to /etc/yunshu/yunshu-auth.json)
-      # YUNSHU_AUTH_FILE: "/etc/yunshu/yunshu-auth.json"
+      # --- Yunshu authentication (built-in idempotent `yunshu login`) ---
+      # Control-plane URL and enterprise corp code for browser SSO login.
+      # On first start (or when the saved token expires), open the SSO URL printed in `docker logs`.
+      # Optional if you mount a pre-existing yunshu-auth.json into YUNSHU_STATE_DIR.
+      YUNSHU_SERVER: "https://ztna.example.com:8443"
+      YUNSHU_CORP: "acme"
+      # YUNSHU_STATE_DIR: "/var/lib/yunshu"
+      # YUNSHU_AUTH_FILE: "/var/lib/yunshu/yunshu-auth.json"
+      # YUNSHU_DEVICE_ID: ""
+      # YUNSHU_SOURCE_ID: ""
+      # YUNSHU_LOGIN_TIMEOUT: "5m"
+      # YUNSHU_FORCE_LOGIN: "false"
+
       # Optional upstream HTTP/SOCKS5 proxy for yunshu to reach POP servers
       # YUNSHU_PROXY: ""
       # YUNSHU_VERBOSE: "false"
@@ -72,12 +83,13 @@ services:
     #   - "11083:11083"
 
     volumes:
-      # Mount your yunshu-auth.json read-only
-      - ./yunshu-auth.json:/etc/yunshu/yunshu-auth.json:ro
+      # Persist yunshu-auth.json across container restarts (mount a directory/volume so atomic saves work)
+      - yunshu-state:/var/lib/yunshu
       # Persist Tailscale machine identity and IP across container restarts
       - tailscale-state:/var/lib/tailscale
 
     restart: unless-stopped
 
 volumes:
+  yunshu-state:
   tailscale-state:

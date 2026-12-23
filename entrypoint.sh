@@ -84,11 +84,44 @@ alloc_internal_port() {
   NEXT_INTERNAL_PORT=$((NEXT_INTERNAL_PORT + 1))
 }
 
+run_yunshu_login() {
+  set -- --auth "${YUNSHU_AUTH_FILE}" login --no-browser
+
+  if [ -n "${YUNSHU_SERVER:-}" ]; then
+    set -- "$@" --server "${YUNSHU_SERVER}"
+  fi
+  if [ -n "${YUNSHU_CORP:-}" ]; then
+    set -- "$@" --corp "${YUNSHU_CORP}"
+  fi
+  if [ -n "${YUNSHU_DEVICE_ID:-}" ]; then
+    set -- "$@" --device-id "${YUNSHU_DEVICE_ID}"
+  fi
+  if [ -n "${YUNSHU_SOURCE_ID:-}" ]; then
+    set -- "$@" --source-id "${YUNSHU_SOURCE_ID}"
+  fi
+  if [ -n "${YUNSHU_LOGIN_TIMEOUT:-}" ]; then
+    set -- "$@" --timeout "${YUNSHU_LOGIN_TIMEOUT}"
+  fi
+  if is_true "${YUNSHU_FORCE_LOGIN:-}"; then
+    set -- "$@" --force
+  fi
+
+  yunshu "$@"
+}
+
 launch() {
-  YUNSHU_AUTH_FILE="${YUNSHU_AUTH_FILE:-/etc/yunshu/yunshu-auth.json}"
-  if [ ! -f "${YUNSHU_AUTH_FILE}" ] || [ ! -r "${YUNSHU_AUTH_FILE}" ]; then
-    echo "ERROR: Yunshu auth file not found or not readable at ${YUNSHU_AUTH_FILE}" >&2
-    echo "Mount your yunshu-auth.json to ${YUNSHU_AUTH_FILE} or generate one with: yunshu --auth ${YUNSHU_AUTH_FILE} login --no-browser" >&2
+  YUNSHU_STATE_DIR="${YUNSHU_STATE_DIR:-/var/lib/yunshu}"
+  YUNSHU_AUTH_FILE="${YUNSHU_AUTH_FILE:-${YUNSHU_STATE_DIR}/yunshu-auth.json}"
+  export YUNSHU_STATE_DIR YUNSHU_AUTH_FILE
+
+  if [ -f "${YUNSHU_AUTH_FILE}" ]; then
+    if [ ! -r "${YUNSHU_AUTH_FILE}" ]; then
+      echo "ERROR: Yunshu auth file exists but is not readable at ${YUNSHU_AUTH_FILE}" >&2
+      exit 1
+    fi
+  elif [ -z "${YUNSHU_SERVER:-}" ] || [ -z "${YUNSHU_CORP:-}" ]; then
+    echo "ERROR: No existing auth file at ${YUNSHU_AUTH_FILE} and YUNSHU_SERVER / YUNSHU_CORP are not both set" >&2
+    echo "Set YUNSHU_SERVER and YUNSHU_CORP (with a persistent volume at ${YUNSHU_STATE_DIR}) for built-in browser SSO login, or mount an existing yunshu-auth.json." >&2
     exit 1
   fi
 
@@ -136,6 +169,7 @@ launch() {
   fi
 
   : > /tmp/yunshu-specs
+  : > /tmp/startup-summary.txt
   INBOUNDS='[]'
   ENDPOINTS='[]'
   OUTBOUNDS='[{"type":"direct","tag":"direct"}]'
@@ -143,9 +177,11 @@ launch() {
   SS_PORTS_JSON='[]'
   TROJAN_PORTS_JSON='[]'
 
-  echo "============================================"
-  echo "  yunshu-docker"
-  echo "  auth file: ${YUNSHU_AUTH_FILE}"
+  {
+    echo "============================================"
+    echo "  yunshu-docker"
+    echo "  auth file: ${YUNSHU_AUTH_FILE}"
+  } >> /tmp/startup-summary.txt
 
   for LINE in IA GA PA; do
     line="$(printf '%s' "${LINE}" | tr '[:upper:]' '[:lower:]')"
@@ -166,10 +202,10 @@ launch() {
 
     if [ -n "${pop_server}" ]; then
       printf '%s=%s@%s\n' "${yunshu_port}" "${line}" "${pop_server}" >> /tmp/yunshu-specs
-      echo "  [line:${line}] POP override: ${pop_server}"
+      echo "  [line:${line}] POP override: ${pop_server}" >> /tmp/startup-summary.txt
     else
       printf '%s=%s\n' "${yunshu_port}" "${line}" >> /tmp/yunshu-specs
-      echo "  [line:${line}] POP: auto (fastest TLS)"
+      echo "  [line:${line}] POP: auto (fastest TLS)" >> /tmp/startup-summary.txt
     fi
 
     OUTBOUNDS="$(printf '%s' "${OUTBOUNDS}" | jq \
@@ -211,9 +247,11 @@ launch() {
       LINE_INBOUND_TAGS="$(printf '%s' "${LINE_INBOUND_TAGS}" | jq --arg tag "ss-${line}" '. + [$tag]')"
       SS_PORTS_JSON="$(printf '%s' "${SS_PORTS_JSON}" | jq --argjson port "${ss_port}" '. + [$port]')"
 
-      echo "    shadowsocks listening on ${SS_LISTEN_ADDR}:${ss_port}"
-      echo "      cipher:   ${ss_cipher}"
-      echo "      password: ${ss_password}"
+      {
+        echo "    shadowsocks listening on ${SS_LISTEN_ADDR}:${ss_port}"
+        echo "      cipher:   ${ss_cipher}"
+        echo "      password: ${ss_password}"
+      } >> /tmp/startup-summary.txt
     fi
 
     if [ -n "${trojan_path}" ]; then
@@ -260,10 +298,12 @@ launch() {
       LINE_INBOUND_TAGS="$(printf '%s' "${LINE_INBOUND_TAGS}" | jq --arg tag "trojan-ws-${line}" '. + [$tag]')"
       TROJAN_PORTS_JSON="$(printf '%s' "${TROJAN_PORTS_JSON}" | jq --argjson port "${trojan_port}" '. + [$port]')"
 
-      echo "    trojan-ws listening on ${TROJAN_LISTEN_ADDR}:${trojan_port}"
-      echo "      path:     ${trojan_path}"
-      echo "      password: ${trojan_password}"
-      echo "      cf origin: http://127.0.0.1:${trojan_port}"
+      {
+        echo "    trojan-ws listening on ${TROJAN_LISTEN_ADDR}:${trojan_port}"
+        echo "      path:     ${trojan_path}"
+        echo "      password: ${trojan_password}"
+        echo "      cf origin: http://127.0.0.1:${trojan_port}"
+      } >> /tmp/startup-summary.txt
     fi
 
     # yunshu's local SOCKS5 server is TCP-only; reject UDP explicitly so clients fail fast.
@@ -345,9 +385,9 @@ launch() {
     fi
     RULES="$(printf '%s' "${RULES}" | jq '. + [{inbound: ["ts-ep"], action: "reject"}]')"
 
-    echo "  [tailscale] enabled (state: ${TS_STATE_DIR}${TS_HOSTNAME:+, hostname: ${TS_HOSTNAME}})"
+    echo "  [tailscale] enabled (state: ${TS_STATE_DIR}${TS_HOSTNAME:+, hostname: ${TS_HOSTNAME}})" >> /tmp/startup-summary.txt
   else
-    echo "  [tailscale] disabled"
+    echo "  [tailscale] disabled" >> /tmp/startup-summary.txt
   fi
 
   if [ -n "${CF_TUNNEL_TOKEN:-}" ]; then
@@ -398,13 +438,13 @@ launch() {
           outbound: "direct",
           override_address: $target
         }]')"
-      echo "  [cloudflared] enabled"
+      echo "  [cloudflared] enabled" >> /tmp/startup-summary.txt
     else
       echo "  [cloudflared] WARNING: CF_TUNNEL_TOKEN is set, but no Trojan WebSocket listener is enabled; all tunnel traffic will be rejected" >&2
     fi
     RULES="$(printf '%s' "${RULES}" | jq '. + [{inbound: ["cf-in"], action: "reject"}]')"
   else
-    echo "  [cloudflared] disabled"
+    echo "  [cloudflared] disabled" >> /tmp/startup-summary.txt
   fi
 
   RULES="$(printf '%s' "${RULES}" | jq '. + [{action: "reject"}]')"
@@ -439,6 +479,10 @@ launch() {
 
   sing-box check -c /tmp/sing-box.json
 
+  # Validate/reuse existing session or run browser SSO before starting proxies.
+  run_yunshu_login
+
+  cat /tmp/startup-summary.txt
   echo "============================================"
 
   # multirun handles PID 1, signal forwarding, zombie reaping,
