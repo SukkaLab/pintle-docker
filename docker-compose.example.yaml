@@ -1,0 +1,83 @@
+services:
+  yunshu:
+    image: ghcr.io/sukkalab/yunshu-docker:latest
+    environment:
+      # Path to the mounted yunshu-auth.json inside the container (defaults to /etc/yunshu/yunshu-auth.json)
+      # YUNSHU_AUTH_FILE: "/etc/yunshu/yunshu-auth.json"
+      # Optional upstream HTTP/SOCKS5 proxy for yunshu to reach POP servers
+      # YUNSHU_PROXY: ""
+      # YUNSHU_VERBOSE: "false"
+
+      # Optional per-line POP server overrides (defaults to racing all POPs for fastest TLS handshake)
+      # IA_SERVER: ""
+      # GA_SERVER: ""
+      # PA_SERVER: ""
+
+      # --- Shadowsocks listeners (optional per line; unset port disables that listener) ---
+      # Bind address for Shadowsocks (defaults to "::" so Docker -p works when published;
+      # set to "127.0.0.1" if using host networking and only exposing via Tailscale)
+      # SS_LISTEN_ADDR: "::"
+      # Default cipher for all lines (overridable per line via {IA,GA,PA}_SS_CIPHER)
+      # SS_CIPHER: "2022-blake3-aes-128-gcm"
+
+      # IA_SS_PORT: "11081"
+      # IA_SS_CIPHER: "2022-blake3-aes-128-gcm"
+      # IA_SS_PASSWORD: ""
+
+      GA_SS_PORT: "11082"
+      # GA_SS_CIPHER: "2022-blake3-aes-128-gcm"
+      # If omitted, a random valid key is generated and printed in container logs on startup
+      GA_SS_PASSWORD: "replace-with-16-byte-base64-key=="
+
+      PA_SS_PORT: "11083"
+      # PA_SS_CIPHER: "2022-blake3-aes-128-gcm"
+      PA_SS_PASSWORD: "replace-with-16-byte-base64-key=="
+
+      # --- Trojan WebSocket listeners (optional per line; unset path disables that listener) ---
+      # Bind address for Trojan WS (defaults to "127.0.0.1" so it is only reachable via Cloudflare Tunnel / Tailscale)
+      # TROJAN_LISTEN_ADDR: "127.0.0.1"
+
+      # IA_TROJAN_WS_PATH: "/ia"
+      # IA_TROJAN_PASSWORD: ""
+      # IA_TROJAN_PORT: "18081"
+
+      GA_TROJAN_WS_PATH: "/ga"
+      GA_TROJAN_PASSWORD: "my-secret-ga-trojan-password"
+      # GA_TROJAN_PORT: "18082"
+
+      PA_TROJAN_WS_PATH: "/pa"
+      PA_TROJAN_PASSWORD: "my-secret-pa-trojan-password"
+      # PA_TROJAN_PORT: "18083"
+
+      # --- Tailscale (optional, sing-box built-in userspace endpoint; no NET_ADMIN or /dev/net/tun required) ---
+      # Tailscale Auth Key: https://login.tailscale.com/admin/settings/keys
+      TS_AUTHKEY: "tskey-auth-XXXXX"
+      TS_HOSTNAME: "yunshu-proxy"
+      # TS_STATE_DIR: "/var/lib/tailscale"
+      # TS_CONTROL_URL: "https://controlplane.tailscale.com"
+      # TS_EPHEMERAL: "false"
+      # TS_ADVERTISE_TAGS: "tag:proxy"
+      # TS_ACCEPT_ROUTES: "false"
+
+      # --- Cloudflare Tunnel (optional, sing-box built-in cloudflared inbound) ---
+      # Remote-managed tunnel token from Cloudflare Zero Trust (Networks -> Tunnels -> Install connector)
+      CF_TUNNEL_TOKEN: "eyJ..."
+      # CF_PROTOCOL: "quic"
+      # CF_EDGE_IP_VERSION: "0"
+      # CF_POST_QUANTUM: "false"
+
+    # Optional: publish Shadowsocks ports directly to the host (omit if connecting only via Tailscale / Cloudflare)
+    # ports:
+    #   - "11082:11082"
+    #   - "11083:11083"
+
+    volumes:
+      # Mount your yunshu-auth.json read-only
+      - ./yunshu-auth.json:/etc/yunshu/yunshu-auth.json:ro
+      # Persist Tailscale machine identity and IP across container restarts
+      - tailscale-state:/var/lib/tailscale
+
+    restart: unless-stopped
+
+volumes:
+  tailscale-state:
