@@ -1,16 +1,16 @@
-FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS yunshu-builder
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS pintle-builder
 
-ARG YUNSHU_REPO=https://github.com/PeronGH/yunshu.git
-ARG YUNSHU_REF=6b7c917
+ARG PINTLE_REPO=https://github.com/PeronGH/pintle.git
+ARG PINTLE_REF=a2dd143
 ARG TARGETOS
 ARG TARGETARCH
 
 RUN apk add --no-cache git \
-  && git clone "${YUNSHU_REPO}" /src \
+  && git clone "${PINTLE_REPO}" /src \
   && cd /src \
-  && git checkout "${YUNSHU_REF}" \
+  && git checkout "${PINTLE_REF}" \
   && CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
-     go build -trimpath -ldflags="-s -w -buildid=" -o /yunshu .
+     go build -trimpath -ldflags="-s -w -buildid=" -o /pintle .
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS sing-box-builder
 
@@ -32,16 +32,16 @@ FROM alpine:3.21
 
 LABEL maintainer="SukkaW <https://skk.moe>"
 
-ENV YUNSHU_STATE_DIR=/var/lib/yunshu
-ENV YUNSHU_AUTH_FILE=
-ENV YUNSHU_SERVER=
-ENV YUNSHU_CORP=
-ENV YUNSHU_DEVICE_ID=
-ENV YUNSHU_SOURCE_ID=
-ENV YUNSHU_LOGIN_TIMEOUT=
-ENV YUNSHU_FORCE_LOGIN=
-ENV YUNSHU_PROXY=
-ENV YUNSHU_VERBOSE=
+ENV PINTLE_STATE_DIR=/var/lib/pintle
+ENV PINTLE_AUTH_FILE=
+ENV PINTLE_SERVER=
+ENV PINTLE_CORP=
+ENV PINTLE_DEVICE_ID=
+ENV PINTLE_SOURCE_ID=
+ENV PINTLE_LOGIN_TIMEOUT=
+ENV PINTLE_FORCE_LOGIN=
+ENV PINTLE_PROXY=
+ENV PINTLE_VERBOSE=
 
 ENV IA_SERVER=
 ENV GA_SERVER=
@@ -87,17 +87,17 @@ ENV SING_BOX_NTP_ENABLED=true
 ENV SING_BOX_NTP_SERVER=time.xtracloud.net
 ENV SING_BOX_NTP_INTERVAL=20m
 
-VOLUME /var/lib/yunshu
+VOLUME /var/lib/pintle
 VOLUME /var/lib/tailscale
 
 RUN apk add --update --no-cache ca-certificates tzdata jq multirun
 
-COPY --from=yunshu-builder /yunshu /usr/local/bin/yunshu
+COPY --from=pintle-builder /pintle /usr/local/bin/pintle
 COPY --from=sing-box-builder /sing-box /usr/local/bin/sing-box
 COPY entrypoint.sh /entrypoint.sh
-COPY start-yunshu.sh /start-yunshu.sh
+COPY start-pintle.sh /start-pintle.sh
 COPY start-sing-box.sh /start-sing-box.sh
 
-RUN chmod +x /entrypoint.sh /start-yunshu.sh /start-sing-box.sh
+RUN chmod +x /entrypoint.sh /start-pintle.sh /start-sing-box.sh
 
 ENTRYPOINT ["/entrypoint.sh"]

@@ -1,4 +1,4 @@
 .DS_Store
 .env
 docker-compose.yaml
-yunshu-auth.json
+pintle-auth.json

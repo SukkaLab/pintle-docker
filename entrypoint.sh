@@ -75,7 +75,7 @@ alloc_internal_port() {
   while port_is_used "${NEXT_INTERNAL_PORT}"; do
     NEXT_INTERNAL_PORT=$((NEXT_INTERNAL_PORT + 1))
     if [ "${NEXT_INTERNAL_PORT}" -gt 65535 ]; then
-      echo "ERROR: Failed to allocate internal loopback port for yunshu" >&2
+      echo "ERROR: Failed to allocate internal loopback port for pintle" >&2
       exit 1
     fi
   done
@@ -84,44 +84,44 @@ alloc_internal_port() {
   NEXT_INTERNAL_PORT=$((NEXT_INTERNAL_PORT + 1))
 }
 
-run_yunshu_login() {
-  set -- --auth "${YUNSHU_AUTH_FILE}" login --no-browser
+run_pintle_login() {
+  set -- --auth "${PINTLE_AUTH_FILE}" login --no-browser
 
-  if [ -n "${YUNSHU_SERVER:-}" ]; then
-    set -- "$@" --server "${YUNSHU_SERVER}"
+  if [ -n "${PINTLE_SERVER:-}" ]; then
+    set -- "$@" --server "${PINTLE_SERVER}"
   fi
-  if [ -n "${YUNSHU_CORP:-}" ]; then
-    set -- "$@" --corp "${YUNSHU_CORP}"
+  if [ -n "${PINTLE_CORP:-}" ]; then
+    set -- "$@" --corp "${PINTLE_CORP}"
   fi
-  if [ -n "${YUNSHU_DEVICE_ID:-}" ]; then
-    set -- "$@" --device-id "${YUNSHU_DEVICE_ID}"
+  if [ -n "${PINTLE_DEVICE_ID:-}" ]; then
+    set -- "$@" --device-id "${PINTLE_DEVICE_ID}"
   fi
-  if [ -n "${YUNSHU_SOURCE_ID:-}" ]; then
-    set -- "$@" --source-id "${YUNSHU_SOURCE_ID}"
+  if [ -n "${PINTLE_SOURCE_ID:-}" ]; then
+    set -- "$@" --source-id "${PINTLE_SOURCE_ID}"
   fi
-  if [ -n "${YUNSHU_LOGIN_TIMEOUT:-}" ]; then
-    set -- "$@" --timeout "${YUNSHU_LOGIN_TIMEOUT}"
+  if [ -n "${PINTLE_LOGIN_TIMEOUT:-}" ]; then
+    set -- "$@" --timeout "${PINTLE_LOGIN_TIMEOUT}"
   fi
-  if is_true "${YUNSHU_FORCE_LOGIN:-}"; then
+  if is_true "${PINTLE_FORCE_LOGIN:-}"; then
     set -- "$@" --force
   fi
 
-  yunshu "$@"
+  pintle "$@"
 }
 
 launch() {
-  YUNSHU_STATE_DIR="${YUNSHU_STATE_DIR:-/var/lib/yunshu}"
-  YUNSHU_AUTH_FILE="${YUNSHU_AUTH_FILE:-${YUNSHU_STATE_DIR}/yunshu-auth.json}"
-  export YUNSHU_STATE_DIR YUNSHU_AUTH_FILE
+  PINTLE_STATE_DIR="${PINTLE_STATE_DIR:-/var/lib/pintle}"
+  PINTLE_AUTH_FILE="${PINTLE_AUTH_FILE:-${PINTLE_STATE_DIR}/pintle-auth.json}"
+  export PINTLE_STATE_DIR PINTLE_AUTH_FILE
 
-  if [ -f "${YUNSHU_AUTH_FILE}" ]; then
-    if [ ! -r "${YUNSHU_AUTH_FILE}" ]; then
-      echo "ERROR: Yunshu auth file exists but is not readable at ${YUNSHU_AUTH_FILE}" >&2
+  if [ -f "${PINTLE_AUTH_FILE}" ]; then
+    if [ ! -r "${PINTLE_AUTH_FILE}" ]; then
+      echo "ERROR: Pintle auth file exists but is not readable at ${PINTLE_AUTH_FILE}" >&2
       exit 1
     fi
-  elif [ -z "${YUNSHU_SERVER:-}" ] || [ -z "${YUNSHU_CORP:-}" ]; then
-    echo "ERROR: No existing auth file at ${YUNSHU_AUTH_FILE} and YUNSHU_SERVER / YUNSHU_CORP are not both set" >&2
-    echo "Set YUNSHU_SERVER and YUNSHU_CORP (with a persistent volume at ${YUNSHU_STATE_DIR}) for built-in browser SSO login, or mount an existing yunshu-auth.json." >&2
+  elif [ -z "${PINTLE_SERVER:-}" ] || [ -z "${PINTLE_CORP:-}" ]; then
+    echo "ERROR: No existing auth file at ${PINTLE_AUTH_FILE} and PINTLE_SERVER / PINTLE_CORP are not both set" >&2
+    echo "Set PINTLE_SERVER and PINTLE_CORP (with a persistent volume at ${PINTLE_STATE_DIR}) for built-in browser SSO login, or mount an existing pintle-auth.json." >&2
     exit 1
   fi
 
@@ -138,7 +138,7 @@ launch() {
     CF_DETOUR_GA_ACTIVE=1
   fi
 
-  # First pass: validate and claim all user-configured ports so internal yunshu ports never collide.
+  # First pass: validate and claim all user-configured ports so internal pintle ports never collide.
   CONFIGURED_LISTENERS=0
   for LINE in IA GA PA; do
     eval "ss_port=\${${LINE}_SS_PORT:-}"
@@ -176,7 +176,7 @@ launch() {
     exit 1
   fi
 
-  : > /tmp/yunshu-specs
+  : > /tmp/pintle-specs
   : > /tmp/startup-summary.txt
   INBOUNDS='[]'
   ENDPOINTS='[]'
@@ -187,8 +187,8 @@ launch() {
 
   {
     echo "============================================"
-    echo "  yunshu-docker"
-    echo "  auth file: ${YUNSHU_AUTH_FILE}"
+    echo "  pintle-docker"
+    echo "  auth file: ${PINTLE_AUTH_FILE}"
   } >> /tmp/startup-summary.txt
 
   for LINE in IA GA PA; do
@@ -213,19 +213,19 @@ launch() {
     fi
 
     alloc_internal_port
-    yunshu_port="${ALLOCATED_PORT}"
+    pintle_port="${ALLOCATED_PORT}"
 
     if [ -n "${pop_server}" ]; then
-      printf '%s=%s@%s\n' "${yunshu_port}" "${line}" "${pop_server}" >> /tmp/yunshu-specs
+      printf '%s=%s@%s\n' "${pintle_port}" "${line}" "${pop_server}" >> /tmp/pintle-specs
       echo "  [line:${line}] POP override: ${pop_server}" >> /tmp/startup-summary.txt
     else
-      printf '%s=%s\n' "${yunshu_port}" "${line}" >> /tmp/yunshu-specs
+      printf '%s=%s\n' "${pintle_port}" "${line}" >> /tmp/pintle-specs
       echo "  [line:${line}] POP: auto (fastest TLS)" >> /tmp/startup-summary.txt
     fi
 
     OUTBOUNDS="$(printf '%s' "${OUTBOUNDS}" | jq \
-      --arg tag "yunshu-${line}" \
-      --argjson port "${yunshu_port}" \
+      --arg tag "pintle-${line}" \
+      --argjson port "${pintle_port}" \
       '. + [{
         type: "socks",
         tag: $tag,
@@ -319,11 +319,10 @@ launch() {
       } >> /tmp/startup-summary.txt
     fi
 
-    # yunshu's local SOCKS5 server is TCP-only; reject UDP explicitly so clients fail fast.
     if [ "$(printf '%s' "${LINE_INBOUND_TAGS}" | jq 'length')" -gt 0 ]; then
       RULES="$(printf '%s' "${RULES}" | jq \
         --argjson inbounds "${LINE_INBOUND_TAGS}" \
-        --arg outbound "yunshu-${line}" \
+        --arg outbound "pintle-${line}" \
         '. + [
           {inbound: $inbounds, action: "route", outbound: $outbound, udp_disable_domain_unmapping: true}
         ]')"
@@ -370,7 +369,7 @@ launch() {
 
     ENDPOINTS="$(printf '%s' "${ENDPOINTS}" | jq --argjson ep "${TS_EP}" '. + [$ep]')"
 
-    # Allow tailnet peers to reach only configured Shadowsocks and Trojan WS ports (never yunshu's internal loopback ports).
+    # Allow tailnet peers to reach only configured Shadowsocks and Trojan WS ports (never pintle's internal loopback ports).
     if [ "$(printf '%s' "${SS_PORTS_JSON}" | jq 'length')" -gt 0 ]; then
       RULES="$(printf '%s' "${RULES}" | jq \
         --argjson ports "${SS_PORTS_JSON}" \
@@ -414,14 +413,14 @@ launch() {
     effective_cf_protocol="${CF_PROTOCOL:-}"
     if [ "${CF_DETOUR_GA_ACTIVE}" -eq 1 ]; then
       CF_IN="$(printf '%s' "${CF_IN}" | jq '. + {
-        control_dialer: {detour: "yunshu-ga"},
-        tunnel_dialer: {detour: "yunshu-ga"}
+        control_dialer: {detour: "pintle-ga"},
+        tunnel_dialer: {detour: "pintle-ga"}
       }')"
       if [ -z "${effective_cf_protocol}" ]; then
-        # Yunshu tunnels run over TCP; default detoured cloudflared to http2 to avoid QUIC-over-TCP.
+        # Pintle tunnels run over TCP; default detoured cloudflared to http2 to avoid QUIC-over-TCP.
         effective_cf_protocol="http2"
       elif [ "${effective_cf_protocol}" = "quic" ]; then
-        echo "  [cloudflared] WARNING: CF_DETOUR_GA=true with CF_PROTOCOL=quic is not recommended (yunshu tunnels are TCP-based, causing QUIC-over-TCP; use CF_PROTOCOL=http2)" >&2
+        echo "  [cloudflared] WARNING: CF_DETOUR_GA=true with CF_PROTOCOL=quic is not recommended (pintle tunnels are TCP-based, causing QUIC-over-TCP; use CF_PROTOCOL=http2)" >&2
       fi
     fi
 
@@ -485,7 +484,7 @@ launch() {
           }
         ]')"
       if [ "${CF_DETOUR_GA_ACTIVE}" -eq 1 ]; then
-        echo "  [cloudflared] enabled (detour: yunshu-ga, protocol: ${effective_cf_protocol})" >> /tmp/startup-summary.txt
+        echo "  [cloudflared] enabled (detour: pintle-ga, protocol: ${effective_cf_protocol})" >> /tmp/startup-summary.txt
       else
         echo "  [cloudflared] enabled${effective_cf_protocol:+ (protocol: ${effective_cf_protocol})}" >> /tmp/startup-summary.txt
       fi
@@ -542,14 +541,14 @@ launch() {
   sing-box check -c /tmp/sing-box.json
 
   # Validate/reuse existing session or run browser SSO before starting proxies.
-  run_yunshu_login
+  run_pintle_login
 
   cat /tmp/startup-summary.txt
   echo "============================================"
 
   # multirun handles PID 1, signal forwarding, zombie reaping,
   # and kills all children when any one exits.
-  exec multirun /start-yunshu.sh /start-sing-box.sh
+  exec multirun /start-pintle.sh /start-sing-box.sh
 }
 
 if [ -z "$*" ]; then

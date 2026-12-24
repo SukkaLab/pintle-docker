@@ -1,23 +1,23 @@
 services:
-  yunshu:
-    image: ghcr.io/sukkalab/yunshu-docker:latest
+  pintle:
+    image: ghcr.io/sukkalab/pintle-docker:latest
     environment:
-      # --- Yunshu authentication (built-in idempotent `yunshu login`) ---
+      # --- Pintle authentication (built-in idempotent `pintle login`) ---
       # Control-plane URL and enterprise corp code for browser SSO login.
       # On first start (or when the saved token expires), open the SSO URL printed in `docker logs`.
-      # Optional if you mount a pre-existing yunshu-auth.json into YUNSHU_STATE_DIR.
-      YUNSHU_SERVER: "https://ztna.example.com:8443"
-      YUNSHU_CORP: "acme"
-      # YUNSHU_STATE_DIR: "/var/lib/yunshu"
-      # YUNSHU_AUTH_FILE: "/var/lib/yunshu/yunshu-auth.json"
-      # YUNSHU_DEVICE_ID: ""
-      # YUNSHU_SOURCE_ID: ""
-      # YUNSHU_LOGIN_TIMEOUT: "5m"
-      # YUNSHU_FORCE_LOGIN: "false"
+      # Optional if you mount a pre-existing pintle-auth.json into PINTLE_STATE_DIR.
+      PINTLE_SERVER: "https://ztna.example.com:8443"
+      PINTLE_CORP: "acme"
+      # PINTLE_STATE_DIR: "/var/lib/pintle"
+      # PINTLE_AUTH_FILE: "/var/lib/pintle/pintle-auth.json"
+      # PINTLE_DEVICE_ID: ""
+      # PINTLE_SOURCE_ID: ""
+      # PINTLE_LOGIN_TIMEOUT: "5m"
+      # PINTLE_FORCE_LOGIN: "false"
 
-      # Optional upstream HTTP/SOCKS5 proxy for yunshu to reach POP servers
-      # YUNSHU_PROXY: ""
-      # YUNSHU_VERBOSE: "false"
+      # Optional upstream HTTP/SOCKS5 proxy for pintle to reach POP servers
+      # PINTLE_PROXY: ""
+      # PINTLE_VERBOSE: "false"
 
       # Optional per-line POP server overrides (defaults to racing all POPs for fastest TLS handshake)
       # IA_SERVER: ""
@@ -63,7 +63,7 @@ services:
       # --- Tailscale (optional, sing-box built-in userspace endpoint; no NET_ADMIN or /dev/net/tun required) ---
       # Tailscale Auth Key: https://login.tailscale.com/admin/settings/keys
       TS_AUTHKEY: "tskey-auth-XXXXX"
-      TS_HOSTNAME: "yunshu-proxy"
+      TS_HOSTNAME: "pintle-proxy"
       # TS_STATE_DIR: "/var/lib/tailscale"
       # TS_CONTROL_URL: "https://controlplane.tailscale.com"
       # TS_EPHEMERAL: "false"
@@ -77,8 +77,8 @@ services:
       # CF_HA_CONNECTIONS: "4"
       # CF_EDGE_IP_VERSION: "0"
       # CF_POST_QUANTUM: "false"
-      # Detour cloudflared control & tunnel connections through yunshu's GA line
-      # (defaults CF_PROTOCOL to http2 to avoid QUIC-over-TCP through yunshu)
+      # Detour cloudflared control & tunnel connections through pintle's GA line
+      # (defaults CF_PROTOCOL to http2 to avoid QUIC-over-TCP through pintle)
       # CF_DETOUR_GA: "false"
 
       # --- sing-box options ---
@@ -96,13 +96,13 @@ services:
     #   - "11083:11083/udp"
 
     volumes:
-      # Persist yunshu-auth.json across container restarts (mount a directory/volume so atomic saves work)
-      - yunshu-state:/var/lib/yunshu
+      # Persist pintle-auth.json across container restarts (mount a directory/volume so atomic saves work)
+      - pintle-state:/var/lib/pintle
       # Persist Tailscale machine identity and IP across container restarts
       - tailscale-state:/var/lib/tailscale
 
     restart: unless-stopped
 
 volumes:
-  yunshu-state:
+  pintle-state:
   tailscale-state:
