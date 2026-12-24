@@ -231,8 +231,7 @@ launch() {
         tag: $tag,
         server: "127.0.0.1",
         server_port: $port,
-        version: "5",
-        network: "tcp"
+        version: "5"
       }]')"
 
     LINE_INBOUND_TAGS='[]'
@@ -254,7 +253,6 @@ launch() {
           tag: $tag,
           listen: $listen,
           listen_port: $port,
-          network: "tcp",
           method: $method,
           password: $password
         }]')"
@@ -327,7 +325,6 @@ launch() {
         --argjson inbounds "${LINE_INBOUND_TAGS}" \
         --arg outbound "yunshu-${line}" \
         '. + [
-          {inbound: $inbounds, network: "udp", action: "reject"},
           {inbound: $inbounds, action: "route", outbound: $outbound, udp_disable_domain_unmapping: true}
         ]')"
     fi
@@ -424,7 +421,7 @@ launch() {
         # Yunshu tunnels run over TCP; default detoured cloudflared to http2 to avoid QUIC-over-TCP.
         effective_cf_protocol="http2"
       elif [ "${effective_cf_protocol}" = "quic" ]; then
-        echo "  [cloudflared] WARNING: CF_DETOUR_GA=true with CF_PROTOCOL=quic is not recommended (yunshu tunnels are TCP-based and its local SOCKS5 proxy is currently TCP-only; use CF_PROTOCOL=http2)" >&2
+        echo "  [cloudflared] WARNING: CF_DETOUR_GA=true with CF_PROTOCOL=quic is not recommended (yunshu tunnels are TCP-based, causing QUIC-over-TCP; use CF_PROTOCOL=http2)" >&2
       fi
     fi
 

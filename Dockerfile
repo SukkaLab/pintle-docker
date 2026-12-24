@@ -1,7 +1,7 @@
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS yunshu-builder
 
 ARG YUNSHU_REPO=https://github.com/PeronGH/yunshu.git
-ARG YUNSHU_REF=aad7202
+ARG YUNSHU_REF=6b7c917
 ARG TARGETOS
 ARG TARGETARCH
 

@@ -88,9 +88,12 @@ services:
       # SING_BOX_NTP_INTERVAL: "20m"
 
     # Optional: publish Shadowsocks ports directly to the host (omit if connecting only via Tailscale / Cloudflare)
+    # Include both /tcp and /udp if you want UDP relay over direct Shadowsocks connections.
     # ports:
-    #   - "11082:11082"
-    #   - "11083:11083"
+    #   - "11082:11082/tcp"
+    #   - "11082:11082/udp"
+    #   - "11083:11083/tcp"
+    #   - "11083:11083/udp"
 
     volumes:
       # Persist yunshu-auth.json across container restarts (mount a directory/volume so atomic saves work)

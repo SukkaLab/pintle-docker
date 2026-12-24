@@ -7,11 +7,9 @@ Run [yunshu](https://github.com/PeronGH/yunshu) in Docker as a jump server, expo
 `yunshu-docker` runs two processes inside a single Alpine container (`yunshu` + `sing-box`):
 
 - On startup, `entrypoint.sh` validates the `sing-box` config and runs `yunshu login --no-browser`, which reuses a valid saved session automatically or prints a browser SSO login URL in container logs when no valid session exists (or on `401`).
-- `yunshu` maintains POP tunnels for the configured lines (`ia`, `ga`, `pa`) and listens only on internal container loopback ports.
-- `sing-box` provides per-line authenticated Shadowsocks and Trojan WebSocket inbounds, and optionally exposes them through its built-in userspace **Tailscale** endpoint (no `NET_ADMIN` or `/dev/net/tun` required) and built-in **Cloudflared** inbound (Cloudflare Zero Trust remote-managed tunnel).
+- `yunshu` maintains POP tunnels for the configured lines (`ia`, `ga`, `pa`) and listens on internal container loopback ports (TCP + UDP).
+- `sing-box` provides per-line authenticated Shadowsocks (TCP + UDP) and Trojan WebSocket (TCP + UDP) inbounds, and optionally exposes them through its built-in userspace **Tailscale** endpoint (no `NET_ADMIN` or `/dev/net/tun` required) and built-in **Cloudflared** inbound (Cloudflare Zero Trust remote-managed tunnel).
 - Routing rules isolate internal loopback ports so Tailscale peers can reach only enabled Shadowsocks and Trojan WebSocket ports, and Cloudflare Tunnel traffic can reach only enabled Trojan WebSocket ports.
-
-> Note: `yunshu`'s local proxy is TCP-only; UDP traffic from proxy clients is rejected immediately.
 
 ## Quick start
 
